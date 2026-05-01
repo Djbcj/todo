@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>我的待办 · V1</title>
+  <link rel="manifest" href="data:application/json,{
+    &quot;name&quot;:&quot;我的待办清单&quot;,
+    &quot;short_name&quot;:&quot;待办&quot;,
+    &quot;start_url&quot;:&quot;.&quot;,
+    &quot;display&quot;:&quot;standalone&quot;,
+    &quot;theme_color&quot;:&quot;#5a67d8&quot;,
+    &quot;background_color&quot;:&quot;#ffffff&quot;,
+    &quot;icons&quot;:[{&quot;src&quot;:&quot;data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>&quot;,&quot;sizes&quot;:&quot;100x100&quot;,&quot;type&quot;:&quot;image/svg+xml&quot;}]
+  }">
+  <meta name="theme-color" content="#5a67d8">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* 全样式保留，因篇幅稍作精简，功能完整 */
+    :root{--bg:#f0f4f8;--card:#fff;--text:#2d3748;--pri:#5a67d8;--pri-hover:#4c51bf;--danger:#e53e3e;--success:#38a169;--border:#e2e8f0;--shadow:0 4px 15px rgba(0,0,0,0.05),0 10px 30px rgba(0,0,0,0.08);--radius:16px;--radius-sm:10px}
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;background:var(--bg);min-height:100vh;display:flex;justify-content:center;padding:24px 16px 60px}
+    .app{width:100%;max-width:600px}
+    .header{text-align:center;margin-bottom:24px}
+    .header .icon{font-size:48px;display:block}
+    .header h1{font-size:28px;color:#1a202c}
+    .header .date{font-size:14px;color:#718096}
+    .card{background:var(--card);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:16px;border:1px solid #edf2f7}
+    .input-row{display:flex;gap:10px;flex-wrap:wrap}
+    .input-row input{flex:1 1 200px;padding:12px 16px;border:2px solid var(--border);border-radius:var(--radius-sm);font-size:15px;outline:none;min-width:0}
+    .input-row input:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(90,103,216,0.1)}
+    .btn-add{padding:12px 24px;background:var(--pri);color:#fff;border:none;border-radius:var(--radius-sm);font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px;transition:all .2s}
+    .btn-add:hover{background:var(--pri-hover);transform:translateY(-1px)}
+    .btn-add:active{transform:scale(0.96)}
+    .options-row{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;align-items:center}
+    .options-row select{padding:8px 12px;border:2px solid var(--border);border-radius:8px;font-size:13px;background:#fafbfc;outline:none}
+    .filter-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+    .filter-tab{padding:7px 15px;border-radius:20px;border:1.5px solid var(--border);background:#fff;cursor:pointer;font-size:13px;color:#718096;white-space:nowrap}
+    .filter-tab.active{background:var(--pri);color:#fff;border-color:var(--pri)}
+    .task-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+    .task-item{display:flex;align-items:center;gap:12px;padding:14px 16px;background:#fafbfc;border-radius:var(--radius-sm);border:1px solid transparent;transition:all .2s;animation:slideIn .3s ease-out}
+    @keyframes slideIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+    .task-item:hover{background:#fff;border-color:#e8ecf1;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+    .task-item.completed .task-text{text-decoration:line-through;color:#a0aec0}
+    .checkbox-wrapper{position:relative;width:22px;height:22px;flex-shrink:0}
+    .checkbox-wrapper input{opacity:0;position:absolute;width:100%;height:100%;cursor:pointer;z-index:1}
+    .checkmark{position:absolute;top:0;left:0;width:22px;height:22px;border-radius:6px;border:2px solid #cbd5e0;background:#fff;display:flex;align-items:center;justify-content:center;transition:all .2s}
+    .checkbox-wrapper input:checked+.checkmark{background:var(--success);border-color:var(--success)}
+    .checkmark svg{opacity:0}
+    .checkbox-wrapper input:checked+.checkmark svg{opacity:1}
+    .task-content{flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .task-text{font-size:15px;color:var(--text);word-break:break-word;flex:1;min-width:100px}
+    .badge{display:inline-flex;align-items:center;gap:3px;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;white-space:nowrap}
+    .badge-pri-high{background:#fff5f5;color:#c53030;border:1px solid #fed7d7}
+    .badge-pri-medium{background:#fffaf0;color:#c05621;border:1px solid #feebc8}
+    .badge-pri-low{background:#f0fff4;color:#276749;border:1px solid #c6f6d5}
+    .badge-status{background:#ebf4ff;color:#2c5282}
+    .task-meta{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+    .task-actions{display:flex;gap:4px;flex-shrink:0}
+    .btn-icon{width:32px;height:32px;border-radius:8px;border:none;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#a0aec0;font-size:15px}
+    .btn-icon:hover{background:#f0f4f8;color:#4a5568}
+    .btn-icon.delete:hover{background:#fff5f5;color:#e53e3e}
+    .empty-state{text-align:center;padding:40px;color:#a0aec0}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="header"><span class="icon">📋</span><h1>我的待办清单</h1><p class="date" id="todayDate"></p></div>
+  <div class="card">
+    <div class="input-row">
+      <input type="text" id="taskInput" placeholder="✍️ 添加新任务..." maxlength="200" autocomplete="off">
+      <button class="btn-add" id="btnAdd">＋ 添加</button>
+    </div>
+    <div class="options-row">
+      <label>优先级</label>
+      <select id="prioritySelect"><option value="medium">🟡 中</option><option value="high">🔴 高</option><option value="low">🟢 低</option></select>
+      <label>状态</label>
+      <select id="statusSelect"><option value="pending">📌 待办</option><option value="in_progress">⏳ 进行中</option><option value="completed">✅ 已完成</option></select>
+      <label>父任务</label>
+      <select id="parentSelect"><option value="">无 (顶级任务)</option></select>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+      <input type="text" id="searchInput" placeholder="🔍 搜索任务..." style="flex:1;padding:8px 12px;border:2px solid var(--border);border-radius:8px;font-size:13px;">
+      <button id="btnTogglePin" class="btn-icon" title="置顶">📌</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="filter-bar" id="filterTabs">
+      <button class="filter-tab active" data-filter="all">全部</button>
+      <button class="filter-tab" data-filter="pending">待办</button>
+      <button class="filter-tab" data-filter="in_progress">进行中</button>
+      <button class="filter-tab" data-filter="completed">已完成</button>
+    </div>
+    <ul class="task-list" id="taskList"></ul>
+    <div class="empty-state" id="emptyState">✨ 暂无任务，添加一个吧</div>
+  </div>
+</div>
+
+<script>
+  // ========== 请替换为你的 Supabase 信息 ==========
+  const SUPABASE_URL = 'https://utpxovzsmvpbupwtgsrw.supabase.co'; // 你的 Project URL
+  const SUPABASE_KEY = 'sb_publishable_RCbFoBnUYbffiAMkKfwxhw_e0Ue5Hmp'; // 你的 publishable key
+  // =================================================
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  let tasks = [];
+  let currentFilter = 'all';
+  let searchQuery = '';
+  let parentMap = {};
+
+  // 显示日期
+  document.getElementById('todayDate').textContent = new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+
+  // 加载所有任务
+  async function loadTasks() {
+    const { data, error } = await supabase.from('tasks').select('*').order('is_pinned',{ascending:false}).order('created_at',{ascending:true});
+    if (error) { console.error(error); return; }
+    tasks = data || [];
+    buildParentMap();
+    renderAll();
+  }
+
+  function buildParentMap() {
+    parentMap = {};
+    tasks.forEach(t => { if (t.parent_id) parentMap[t.parent_id] = true; });
+  }
+
+  async function addTask() {
+    const text = document.getElementById('taskInput').value.trim();
+    if (!text) return;
+    const priority = document.getElementById('prioritySelect').value;
+    const status = document.getElementById('statusSelect').value;
+    const parentId = document.getElementById('parentSelect').value || null;
+    const isPinned = false;
+    const newTask = {
+      text, priority, status, parent_id: parentId, is_pinned: isPinned,
+      completed: status === 'completed' ? true : false,
+    };
+    const { data, error } = await supabase.from('tasks').insert([newTask]).select();
+    if (error) { alert('添加失败: '+error.message); return; }
+    document.getElementById('taskInput').value = '';
+    await loadTasks();
+  }
+
+  async function updateTaskField(id, field, value) {
+    const { error } = await supabase.from('tasks').update({ [field]: value }).eq('id', id);
+    if (error) console.error(error);
+    else await loadTasks();
+  }
+
+  async function toggleComplete(id, completed) {
+    const newStatus = completed ? 'completed' : 'pending';
+    await supabase.from('tasks').update({ completed, status: newStatus }).eq('id', id);
+    await loadTasks();
+  }
+
+  async function deleteTask(id) {
+    if (!confirm('确定删除此任务及其子任务？')) return;
+    const { error } = await supabase.from('tasks').delete().eq('id', id);
+    if (error) alert('删除失败');
+    else await loadTasks();
+  }
+
+  async function togglePin(id, current) {
+    await updateTaskField(id, 'is_pinned', !current);
+  }
+
+  // 渲染
+  function getFilteredTasks() {
+    let filtered = tasks.filter(t => !t.parent_id); // 只显示顶级任务，子任务在展开中处理
+    if (currentFilter !== 'all') {
+      filtered = filtered.filter(t => t.status === currentFilter);
+    }
+    if (searchQuery) {
+      filtered = filtered.filter(t => t.text.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+    return filtered;
+  }
+
+  function renderAll() {
+    const list = document.getElementById('taskList');
+    const empty = document.getElementById('emptyState');
+    const filtered = getFilteredTasks();
+    if (filtered.length === 0) {
+      list.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    list.innerHTML = filtered.map(task => renderTaskItem(task)).join('');
+    document.querySelectorAll('.task-checkbox').forEach(cb => {
+      cb.addEventListener('change', function(e) {
+        const id = this.dataset.id;
+        toggleComplete(id, this.checked);
+      });
+    });
+    document.querySelectorAll('.btn-delete').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteTask(btn.dataset.id);
+      });
+    });
+    document.querySelectorAll('.btn-pin').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.id;
+        const task = tasks.find(t => t.id === id);
+        if (task) togglePin(id, task.is_pinned);
+      });
+    });
+    // 更新父任务下拉
+    updateParentSelect();
+  }
+
+  function renderTaskItem(task, level = 0) {
+    const indent = level * 20;
+    const priorityBadge = task.priority === 'high' ? '<span class="badge badge-pri-high">🔴高</span>' :
+                         task.priority === 'low' ? '<span class="badge badge-pri-low">🟢低</span>' :
+                         '<span class="badge badge-pri-medium">🟡中</span>';
+    const statusText = task.status === 'in_progress' ? '⏳进行中' : (task.status === 'completed' ? '✅已完成' : '📌待办');
+    const pinIcon = task.is_pinned ? '📌' : '📍';
+    const childTasks = tasks.filter(t => t.parent_id === task.id);
+    let childHtml = '';
+    if (childTasks.length > 0) {
+      childHtml = childTasks.map(ct => renderTaskItem(ct, level+1)).join('');
+    }
+    return `
+      <li class="task-item ${task.completed ? 'completed' : ''}" style="padding-left:${14+indent}px">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" class="task-checkbox" data-id="${task.id}" ${task.completed ? 'checked' : ''}>
+          <span class="checkmark"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+        </div>
+        <div class="task-content">
+          <span class="task-text">${escapeHtml(task.text)}</span>
+          <div class="task-meta">
+            ${priorityBadge}
+            <span class="badge badge-status">${statusText}</span>
+          </div>
+        </div>
+        <div class="task-actions">
+          <button class="btn-icon btn-pin" data-id="${task.id}" title="置顶">${pinIcon}</button>
+          <button class="btn-icon btn-delete" data-id="${task.id}" title="删除">🗑️</button>
+        </div>
+      </li>
+      ${childHtml}
+    `;
+  }
+
+  function updateParentSelect() {
+    const sel = document.getElementById('parentSelect');
+    sel.innerHTML = '<option value="">无 (顶级任务)</option>' +
+      tasks.filter(t => !t.parent_id).map(t => `<option value="${t.id}">${escapeHtml(t.text)}</option>`).join('');
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // 筛选
+  document.getElementById('filterTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.filter-tab');
+    if (!btn) return;
+    document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    renderAll();
+  });
+
+  // 搜索
+  document.getElementById('searchInput').addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim();
+    renderAll();
+  });
+
+  document.getElementById('btnAdd').addEventListener('click', addTask);
+  document.getElementById('taskInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') addTask();
+  });
+
+  // 初始化
+  loadTasks();
+
+  // 实时订阅（任务变更自动刷新）
+  supabase.channel('tasks-changes')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => {
+      loadTasks();
+    })
+    .subscribe();
+</script>
+</body>
+</html>
